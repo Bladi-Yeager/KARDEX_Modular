@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1072 580" width="1072" height="580" role="img" aria-labelledby="title desc">
+  <title id="title">Modelo relacional del registro de entregas</title>
+  <desc id="desc">Una cuenta se vincula a fincas y cosecheros. Cada recepción identifica la finca, el cosechero y el producto. La entrega se enlaza con su titular y los pagos, y el lote con sus tandas de secado. Los campos mostrados son una selección.</desc>
+  <defs><marker id="flecha" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M1 1 L8 5 L1 9" fill="none" stroke="#506879" stroke-width="1.8"/></marker></defs>
+  <rect width="1072" height="580" rx="16" fill="#f7f9fa"/>
+  <g font-family="Arial, Helvetica, sans-serif">
+    <path d="M26 105H11V369H430V396" fill="none" stroke="#506879" stroke-width="2" marker-end="url(#flecha)"/><text x="232" y="362" fill="#344e60" text-anchor="middle" font-size="13" font-weight="bold">titular · 0..N</text>
+    <path d="M314 105h74" stroke="#506879" stroke-width="2" fill="none" marker-end="url(#flecha)"/><text x="351" y="96" fill="#344e60" text-anchor="middle" font-size="13" font-weight="bold">0..N</text>
+    <path d="M170 166v52" stroke="#506879" stroke-width="2" fill="none" marker-end="url(#flecha)"/><text x="193" y="197" fill="#344e60" text-anchor="middle" font-size="13" font-weight="bold">0..N</text>
+    <path d="M536 166v52" stroke="#506879" stroke-width="2" fill="none" marker-end="url(#flecha)"/><text x="560" y="197" fill="#344e60" text-anchor="middle" font-size="13" font-weight="bold">0..N</text>
+    <path d="M902 166v23H647v29" stroke="#506879" stroke-width="2" fill="none" marker-end="url(#flecha)"/><text x="674" y="209" fill="#344e60" text-anchor="middle" font-size="13" font-weight="bold">0..N</text>
+    <path d="M314 283h74" stroke="#506879" stroke-width="2" fill="none" marker-end="url(#flecha)"/><text x="351" y="274" fill="#344e60" text-anchor="middle" font-size="13" font-weight="bold">0..N</text>
+    <path d="M680 283h74" stroke="#506879" stroke-width="2" fill="none" marker-end="url(#flecha)"/><text x="717" y="274" fill="#344e60" text-anchor="middle" font-size="13" font-weight="bold">0..1</text>
+    <path d="M536 344v52" stroke="#506879" stroke-width="2" fill="none" marker-end="url(#flecha)"/><text x="561" y="375" fill="#344e60" text-anchor="middle" font-size="13" font-weight="bold">0..1</text>
+    <path d="M902 344v52" stroke="#506879" stroke-width="2" fill="none" marker-end="url(#flecha)"/><text x="927" y="375" fill="#344e60" text-anchor="middle" font-size="13" font-weight="bold">0..N</text>
+    <path d="M392 461h-74" stroke="#506879" stroke-width="2" fill="none" marker-end="url(#flecha)"/><text x="353" y="452" fill="#344e60" text-anchor="middle" font-size="13" font-weight="bold">0..N</text>
+    <g transform="translate(26 44)">
+      <rect width="288" height="122" rx="9" fill="white" stroke="#14605d" stroke-width="1.25"/>
+      <path d="M9 1 H279 Q287 1 287 9 V39 H1 V9 Q1 1 9 1Z" fill="#e6f2ed"/>
+      <text x="16" y="27" fill="#14605d" font-size="22" font-weight="bold">usuarios</text>
+      <text x="16" y="62" fill="#283d48" font-size="16">Cuenta del productor</text>
+      <text x="16" y="87" fill="#334855" font-family="Consolas, monospace" font-size="14" xml:space="preserve">PK  id</text>
+      <text x="16" y="108" fill="#334855" font-family="Consolas, monospace" font-size="14">nombre_completo · rol</text>
+    </g>
+    <g transform="translate(392 44)">
+      <rect width="288" height="122" rx="9" fill="white" stroke="#14605d" stroke-width="1.25"/>
+      <path d="M9 1 H279 Q287 1 287 9 V39 H1 V9 Q1 1 9 1Z" fill="#e6f2ed"/>
+      <text x="16" y="27" fill="#14605d" font-size="22" font-weight="bold">fincas</text>
+      <text x="16" y="62" fill="#283d48" font-size="16">Origen de la cosecha</text>
+      <text x="16" y="87" fill="#334855" font-family="Consolas, monospace" font-size="14" xml:space="preserve">PK  id     FK  usuario_id</text>
+      <text x="16" y="108" fill="#334855" font-family="Consolas, monospace" font-size="14">numero</text>
+    </g>
+    <g transform="translate(758 44)">
+      <rect width="288" height="122" rx="9" fill="white" stroke="#174d78" stroke-width="1.25"/>
+      <path d="M9 1 H279 Q287 1 287 9 V39 H1 V9 Q1 1 9 1Z" fill="#e8f0f8"/>
+      <text x="16" y="27" fill="#174d78" font-size="22" font-weight="bold">productos</text>
+      <text x="16" y="62" fill="#283d48" font-size="16">Catálogo de materia prima</text>
+      <text x="16" y="87" fill="#334855" font-family="Consolas, monospace" font-size="14" xml:space="preserve">PK  id</text>
+      <text x="16" y="108" fill="#334855" font-family="Consolas, monospace" font-size="14">nombre · unidad</text>
+    </g>
+    <g transform="translate(26 222)">
+      <rect width="288" height="122" rx="9" fill="white" stroke="#14605d" stroke-width="1.25"/>
+      <path d="M9 1 H279 Q287 1 287 9 V39 H1 V9 Q1 1 9 1Z" fill="#e6f2ed"/>
+      <text x="16" y="27" fill="#14605d" font-size="22" font-weight="bold">cosecheros</text>
+      <text x="16" y="62" fill="#283d48" font-size="16">Persona que hizo la entrega</text>
+      <text x="16" y="87" fill="#334855" font-family="Consolas, monospace" font-size="14" xml:space="preserve">PK  id     FK  usuario_id</text>
+      <text x="16" y="108" fill="#334855" font-family="Consolas, monospace" font-size="14">nombre</text>
+    </g>
+    <g transform="translate(392 222)">
+      <rect width="288" height="122" rx="9" fill="white" stroke="#174d78" stroke-width="1.25"/>
+      <path d="M9 1 H279 Q287 1 287 9 V39 H1 V9 Q1 1 9 1Z" fill="#e8f0f8"/>
+      <text x="16" y="27" fill="#174d78" font-size="22" font-weight="bold">cosechas</text>
+      <text x="16" y="62" fill="#283d48" font-size="16">Recepción confirmada</text>
+      <text x="16" y="87" fill="#334855" font-family="Consolas, monospace" font-size="14" xml:space="preserve">PK  id     FK  finca_id</text>
+      <text x="16" y="108" fill="#334855" font-family="Consolas, monospace" font-size="14">FK  cosechero_id · producto_id</text>
+    </g>
+    <g transform="translate(758 222)">
+      <rect width="288" height="122" rx="9" fill="white" stroke="#174d78" stroke-width="1.25"/>
+      <path d="M9 1 H279 Q287 1 287 9 V39 H1 V9 Q1 1 9 1Z" fill="#e8f0f8"/>
+      <text x="16" y="27" fill="#174d78" font-size="22" font-weight="bold">lotes</text>
+      <text x="16" y="62" fill="#283d48" font-size="16">Seguimiento en planta</text>
+      <text x="16" y="87" fill="#334855" font-family="Consolas, monospace" font-size="14" xml:space="preserve">PK  id     FK  cosecha_id</text>
+      <text x="16" y="108" fill="#334855" font-family="Consolas, monospace" font-size="14">codigo · fecha_ingreso</text>
+    </g>
+    <g transform="translate(26 400)">
+      <rect width="288" height="122" rx="9" fill="white" stroke="#803b14" stroke-width="1.25"/>
+      <path d="M9 1 H279 Q287 1 287 9 V39 H1 V9 Q1 1 9 1Z" fill="#fcf0df"/>
+      <text x="16" y="27" fill="#803b14" font-size="22" font-weight="bold">acopio_pagos</text>
+      <text x="16" y="62" fill="#283d48" font-size="16">Abonos por entrega</text>
+      <text x="16" y="87" fill="#334855" font-family="Consolas, monospace" font-size="14" xml:space="preserve">PK  id     FK  cosecha_id</text>
+      <text x="16" y="108" fill="#334855" font-family="Consolas, monospace" font-size="14">referencia · monto_bs</text>
+    </g>
+    <g transform="translate(392 400)">
+      <rect width="288" height="122" rx="9" fill="white" stroke="#803b14" stroke-width="1.25"/>
+      <path d="M9 1 H279 Q287 1 287 9 V39 H1 V9 Q1 1 9 1Z" fill="#fcf0df"/>
+      <text x="16" y="27" fill="#803b14" font-size="22" font-weight="bold">acopio_titulares</text>
+      <text x="16" y="62" fill="#283d48" font-size="16">Titular y control de pagos</text>
+      <text x="16" y="87" fill="#334855" font-family="Consolas, monospace" font-size="14" xml:space="preserve">PK/FK  cosecha_id</text>
+      <text x="16" y="108" fill="#334855" font-family="Consolas, monospace" font-size="14">FK usuario_id | pagos_verificados</text>
+    </g>
+    <g transform="translate(758 400)">
+      <rect width="288" height="122" rx="9" fill="white" stroke="#174d78" stroke-width="1.25"/>
+      <path d="M9 1 H279 Q287 1 287 9 V39 H1 V9 Q1 1 9 1Z" fill="#e8f0f8"/>
+      <text x="16" y="27" fill="#174d78" font-size="22" font-weight="bold">acopio_secados</text>
+      <text x="16" y="62" fill="#283d48" font-size="16">Tandas del lote</text>
+      <text x="16" y="87" fill="#334855" font-family="Consolas, monospace" font-size="14" xml:space="preserve">PK  id     FK  lote_id</text>
+      <text x="16" y="108" fill="#334855" font-family="Consolas, monospace" font-size="14">kg_frescos · kg_secos</text>
+    </g>
+    <text x="26" y="558" fill="#344e60" font-size="15"><tspan font-weight="bold">PK</tspan>  Clave primaria      ·      <tspan font-weight="bold">FK</tspan>  Clave foránea      ·      <tspan font-weight="bold">0..1</tspan>  Ninguno o uno      ·      <tspan font-weight="bold">0..N</tspan>  Ninguno o varios</text>
+  </g>
+</svg>

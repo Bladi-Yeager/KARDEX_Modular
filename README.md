@@ -1,104 +1,72 @@
-# Kardex Agrícola
+# KARDEX Agrícola | Registro de productores y entregas
 
-Aplicación web para centros de acopio del Trópico de Cochabamba. Permite
-registrar las entregas de cada chaco, rastrear sus lotes y conciliar las
-existencias por producto. Cada instalación representa una empresa.
-El sistema usa FastAPI, SQLAlchemy, MySQL y Docker Compose.
+Una empresa del Trópico de Cochabamba recibe café, té y flor de Jamaica de sus productores. KARDEX registra quién entregó la materia prima, de qué finca provino, cuántos kilogramos aceptó la planta y cuánto recibió el productor por cada entrega.
 
-## Arranque
+**¿Cuánto té entregó Elena en noviembre y cuánto le queda por cobrar?** La planta registra cada entrega con su importe y Administración anota lo que pagó. El agricultor puede consultar el resultado desde su cuenta.
 
-1. En esta carpeta, crea `.env` a partir de `.env.example` si todavía no existe.
-   Configura `MYSQL_PASSWORD` y `MYSQL_ROOT_PASSWORD` con las claves del volumen (o claves nuevas si es la primera instalación). Configura una `SECRET_KEY` aleatoria de al menos 32 caracteres para conservar
-   las sesiones después de reiniciar. Conserva la conexión y el volumen MySQL de
-   tu instalación, y revisa las credenciales antes de exponer el servicio.
+## Modelo de la base de datos
+
+El diagrama muestra las tablas principales de MySQL que intervienen en una entrega. Las flechas van de la tabla referenciada a la que guarda su clave. Junto a cada flecha se indica cuántos registros pueden depender de uno de origen.
+
+[![Diagrama de nueve tablas. Usuarios, fincas, cosecheros y productos identifican la entrega en cosechas. Por un lado se sigue el lote hasta el secado y por otro se sigue el titular hasta los pagos.](docs/modelo-entregas.svg)](docs/modelo-entregas.svg)
+
+- **Quién entregó y de dónde vino.** En `cosechas`, las claves `cosechero_id`, `finca_id` y `producto_id` identifican a la persona, la finca y el producto. La misma fila conserva el peso recibido en `recibida` y el importe en `monto_bs`. Dos agricultores con el mismo apellido conservan historiales distintos.
+- **Qué pasó con el producto.** Al confirmar la recepción se crea un lote. A las existencias entra la cantidad aceptada. Si se seca una parte, `acopio_secados` guarda los kilos frescos procesados y los kilos secos obtenidos en esa tanda.
+- **A quién se le debe y cuánto.** `acopio_titulares` vincula la entrega con la cuenta del agricultor. Cada abono se guarda en `acopio_pagos` con una referencia de comprobante. Una entrega admite varios abonos y la base impide repetir una referencia dentro de la misma entrega.
+
+[Modelos de fincas, productos y lotes](src/modules/inventory/infrastructure/models_db.py) · [Modelos de entregas, pagos y secado](src/modules/kardex/infrastructure/models_db.py) · [Consulta que calcula el resumen mensual](src/modules/kardex/acopio.py)
+
+## Las entregas de Elena
+
+En este ejemplo ficticio, **Elena Vargas** trae hoja fresca de té de la finca n.º 7. La planta acepta los dos envíos completos. Se acordaron **Bs 3 por kg** y el operador registra el importe total de cada entrega en bolivianos.
+
+| Fecha de ingreso | Lote | Té aceptado | Importe | Pago registrado | Por cobrar |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 5 de noviembre de 2026 | TE-EL-01 | 20 kg | Bs 60 | Bs 60 | Bs 0 |
+| 12 de noviembre de 2026 | TE-EL-02 | 30 kg | Bs 90 | Bs 40 | Bs 50 |
+| **Total** | | **50 kg** | **Bs 150** | **Bs 100** | **Bs 50** |
+
+**¿De dónde salen los Bs 50?** La primera entrega ya está pagada. De los Bs 90 que vale la segunda, Elena recibió Bs 40. Después de verificar los pagos de ambas entregas, Administración confirma el historial y Elena ve los **Bs 50 pendientes**. Mientras el importe o los pagos sigan sin confirmar, el portal muestra **Por confirmar**.
+
+![Portal del agricultor. Resumen de noviembre con dos entregas ficticias de té, 50 kg frescos, Bs 150 de importe, Bs 100 pagados y Bs 50 por cobrar.](docs/elena-resumen-mensual.png)
+
+## Recorrido para la exposición
+
+| Quién interviene | Qué mostrar en pantalla | Qué explica |
+| --- | --- | --- |
+| **Administrador** | **Afiliaciones → Solicitudes pendientes** | Aprueba la cuenta de Elena y le asigna una finca activa y libre. Así se sabe de dónde vienen sus entregas. |
+| **Operador de planta** | **Recepción de materia prima** | Selecciona la finca y el té. Registra peso fresco, rechazo si corresponde, código de lote e importe de cada entrega. |
+| **Administrador** | **Importes y pagos** | Abre cada entrega, registra su abono con la referencia del comprobante y confirma que revisó todos los pagos. |
+| **Agricultora** | **Mis entregas → Resumen mensual de mis entregas** | Elige noviembre de 2026 y consulta sus kilos, sus pagos y el saldo. Cada cifra se puede rastrear hasta una de las dos entregas. |
+
+## Instalación y consulta técnica
+
+La aplicación es un monolito modular con FastAPI y SQLAlchemy. Docker Compose inicia la aplicación y MySQL 8. Cada instalación corresponde a una empresa.
+
+<details>
+<summary><strong>Iniciar el sistema y crear las cuentas</strong></summary>
+
+1. Copia `.env.example` a `.env`. Configura `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD` y una `SECRET_KEY` aleatoria de al menos 32 caracteres. Si ya tienes un volumen MySQL, usa sus credenciales actuales.
 2. Ejecuta `docker compose up -d --build`.
-3. Crea las cuentas de instalación desde una terminal autorizada del servidor:
+3. Para la primera cuenta administrativa, ejecuta `docker compose exec web python -m src.core.provision admin admin-planta "Administrador de planta"`. El comando solicita la contraseña de forma interactiva. Desde **Cuentas**, el administrador puede dar de alta al operador. Para habilitar Dirección, usa `docker compose exec web python -m src.core.provision jefe direccion "Responsable de dirección"`.
+4. Abre `http://localhost:8001` en el servidor. Administración está en `/admin`, el operador en `/operador`, el agricultor en `/portal` y Dirección en `/jefe`. El agricultor puede solicitar acceso desde su portal. Su primer ingreso queda habilitado cuando el administrador aprueba la solicitud.
+5. Para habilitar phpMyAdmin en el equipo servidor, ejecuta `docker compose --profile diagnostico up -d phpmyadmin` y abre `/creador`. La documentación de la API está en `/docs`.
 
-   ```sh
-   docker compose exec web python -m src.core.provision admin operador "Nombre del administrador"
-   docker compose exec web python -m src.core.provision jefe direccion "Nombre del jefe"
-   ```
+</details>
 
-   El comando solicita la contraseña de forma interactiva. Los administradores operativos se provisionan desde esta terminal. Las cuentas existentes de admin o
-   encargado se reconocen como administradores operativos. Las cuentas históricas de trabajador acceden al portal de solo lectura con sus credenciales y ven únicamente sus fincas asignadas.
-4. Abre `http://localhost:8001`. El panel interno está en `/admin` y el portal
-   de productores en `/portal`. El dueño usa `/jefe`. En el equipo servidor, `/creador` abre phpMyAdmin. El trabajador tiene ayuda por WhatsApp dentro del portal.
+<details>
+<summary><strong>Inventario, registros históricos y pruebas</strong></summary>
 
-Para una base vacía de demostración puedes activar `DEMO_DATA=true`.
-El diagnóstico con phpMyAdmin es opcional y local. Para habilitarlo ejecuta
-`docker compose --profile diagnostico up -d phpmyadmin`.
-
-## Solicitudes de acceso
-
-Desde el portal, el productor elige su contraseña y solicita acceso. El administrador recibe un aviso en el panel y aprueba la solicitud en **Afiliaciones**, vinculándola a un chaco activo sin asignar. La aprobación habilita el primer ingreso. Una cuenta creada directamente por el administrador puede ingresar inmediatamente. El portal incluye el enlace de soporte por WhatsApp.
-
-## Perfiles
-
-| Perfil | Operaciones |
-| --- | --- |
-| Creador | Acceder localmente a phpMyAdmin con sus credenciales de MySQL. |
-| Jefe | Consultar el resultado financiero exclusivo por lote y período, además de producción y existencias. Comparar períodos y consultar incidencias. Acceso de solo lectura en /jefe. |
-| Administrador operativo | Registrar fincas, parcelas, cosechas, lotes, movimientos, ventas y costos. Gestionar productores y afiliaciones. |
-| Trabajador o productor afiliado | Consultar y descargar los registros de sus fincas asignadas. |
-
-Los registros de finca se muestran a la cuenta asociada actualmente. Revisa la
-asignación antes de transferir una finca, porque la cuenta que recibe la
-asignación podrá consultar su historial.
-
-## Flujo de trabajo
-
-1. En **Productos y unidades**, el administrador administra el catálogo.
-   El punto de partida es piña por piezas, banano por cajas y pitahaya por kg.
-   Para una operación de piña pesada, se puede crear otra presentación en kg.
-   Cada presentación lleva su propio saldo. Usa la unidad principal con la que
-   se recibe y se despacha. Las piezas y cajas se registran como enteros.
-2. En **Cosechas**, registra un borrador con producto, chaco, cosechero y
-   cantidad estimada. Puede editarse o eliminarse antes de confirmar.
-3. En **Recibir**, escribe el lote, la cantidad que llegó y la que se rechazó.
-   Un rechazo requiere motivo. La medición adicional es opcional y se refiere
-   al total que llegó. La recepción registra el lote y solo la parte aceptada
-   entra al Kardex. Un rechazo total conserva su comprobante y genera cero
-   existencias. El productor consulta e imprime su comprobante desde **Mis entregas**.
-4. En **Kardex**, selecciona el lote para despachar o registrar una merma.
-   El lote determina el producto y su unidad. La salida debe respetar el saldo
-   del producto, chaco y lote. Una anulación conserva el movimiento original y
-   registra una compensación.
-5. En **Ventas y costos**, el administrador registra los importes. El resumen
-   del jefe muestra la diferencia registrada para el período cuando hay ambos
-   tipos de datos. El resultado depende de los importes cargados. Una venta se
-   registra en finanzas y el despacho correspondiente se registra en Kardex.
-6. **Cierre de hoy** muestra el saldo inicial, lo recibido y rechazado, las
-   entradas, las salidas, la merma neta y el saldo de cada producto. Es una
-   consulta por fecha. Selecciona una tarjeta para abrir el detalle.
-7. **Descargar Excel** genera el archivo `.xlsx` con la tabla autorizada y los
-   filtros de la vista. El productor también puede imprimir desde el navegador.
-
-## Actualizar una instalación
-
-Haz un respaldo del volumen MySQL antes de desplegar. El arranque agrega las
-columnas del catálogo, la recepción y las cantidades. Las consultas recalculan
-el saldo histórico a partir de entradas y salidas. Los registros anteriores
-sin producto aparecen como **Histórico sin clasificar**, separado del catálogo
-nuevo. Un borrador histórico se puede clasificar al editarlo. Las mediciones
-secundarias se guardan por separado. El sistema no aplica una equivalencia
-general de cajas o piezas a kilos.
-
-Las invitaciones antiguas se conservan como datos históricos. El alta del
-propietario y de soporte se realiza desde el servidor. Si una base antigua
-contiene una columna obligatoria adicional en `cosechas`, revisa esa columna
-antes de registrar datos nuevos.
-
-## Comprobaciones locales
-
-Instala las dependencias y ejecuta la prueba de regresión de API con SQLite:
+- **Inventario.** El Kardex registra las entradas, los despachos y las mermas por lote y unidad. Un rechazo total conserva su comprobante. El cierre diario resume los movimientos por producto. Las tablas con **Descargar Excel** respetan los filtros y permisos de la vista.
+- **Consultas adicionales.** La bitácora por parcela vincula aplicaciones, incidencias y superficie cosechada. Dirección consulta el rendimiento y los resultados por lote y período. Los despachos del Kardex y las ventas financieras se registran por separado.
+- **Históricos.** Antes de actualizar una instalación, respalda el volumen MySQL. El arranque aplica las migraciones. Revisa el titular al reasignar una finca. Los importes y pagos históricos pendientes se verifican con sus respaldos.
+- **Pruebas de la API.** En un entorno de desarrollo, instala las dependencias y ejecuta las pruebas con una base SQLite temporal.
 
 ```sh
-python -m pip install -r requeriment.txt httpx
+python -m pip install -r requeriment.txt httpx tzdata
 python -m unittest discover -s tests -v
 ```
 
-La documentación interactiva de la API está en `/docs`.
+[Configuración de los servicios](docker-compose.yml) · [Migraciones](src/core/migrate.py) · [Pruebas del registro y los permisos](tests/test_operacion.py)
 
-## Bitácora por parcela
-
-En **Bitácora por parcela**, el administrador selecciona el chaco y su parcela, registra abono con dosis y unidad, una incidencia, o la superficie de una cosecha ya recibida. Cada recepción se vincula una sola vez. Dirección compara el rendimiento comercial por producto y parcela entre períodos iguales: cantidad aceptada / suma de hectáreas de los cortes anotados. Un período sin medición queda sin comparación. Las incidencias y aplicaciones aportan contexto de campo.
+</details>
