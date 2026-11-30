@@ -3,12 +3,12 @@ from datetime import datetime
 from typing import Optional
 
 
-ROLES_VALIDOS = ("soporte", "jefe", "admin", "cliente")
+ROLES_VALIDOS = ("soporte", "jefe", "admin", "operador", "cliente")
 
 
 def rol_efectivo(rol: str) -> str:
     # Las cuentas de encargado existentes conservan sus permisos operativos.
-    return {"encargado": "admin", "trabajador": "cliente"}.get(rol, rol)
+    return {"encargado": "operador", "trabajador": "cliente"}.get(rol, rol)
 
 
 @dataclass

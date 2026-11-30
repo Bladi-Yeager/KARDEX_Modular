@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b1024">
-<title>Portal del trabajador · Kardex Agrícola</title>
+<title>Portal del agricultor · Kardex Agrícola</title>
 <link rel="stylesheet" href="/portal/static/estilos.css?v=roles-20261125b">
 <script>
   /* Aplica el tema guardado antes de pintar, para que no parpadee. */
@@ -61,7 +61,7 @@
 
       <!-- LOGIN -->
       <form id="form-login" class="form" autocomplete="on">
-        <h2>Acceso del trabajador</h2>
+        <h2>Acceso del agricultor</h2>
         <p class="muted">Entra con tu usuario para ver tu Kardex.</p>
 
         <label>Usuario
@@ -82,12 +82,12 @@
         <h2>Solicita acceso al portal</h2>
         <p class="muted">Elige una contraseña personal. El administrador recibirá tu solicitud para verificar tu afiliación y asignarte la finca correspondiente.</p>
 
-        <label>Nombre completo
-          <input type="text" name="nombre_completo" id="reg-nombre" required placeholder="Ej. Bladimir Soria">
+        <label>Nombres y apellidos
+          <input type="text" name="nombre_completo" id="reg-nombre" required autocomplete="name" maxlength="100">
         </label>
 
         <label>Usuario
-          <input type="text" name="username" id="reg-username" required placeholder="Ej. bladimir" minlength="3">
+          <input type="text" name="username" id="reg-username" required autocomplete="username" minlength="3">
         </label>
 
         <label>Contraseña
@@ -183,7 +183,7 @@ document.getElementById("form-login").addEventListener("submit", async (e) => {
     });
     const datos = await leerRespuesta(resp);
     if (datos.usuario.rol !== "cliente") {
-      throw new Error("Este acceso requiere una cuenta de trabajador con finca asignada.");
+      throw new Error("Este acceso requiere una cuenta de agricultor con finca asignada.");
     }
     guardarSesion(datos);
     window.location.href = "/portal/panel";
@@ -233,7 +233,7 @@ document.getElementById("form-registro").addEventListener("submit", async (e) =>
 });
 
 /* Si ya tiene sesión, va directo al panel */
-if (localStorage.getItem("kardex_token")) {
+if (localStorage.getItem("kardex_token") || sessionStorage.getItem("acopio-sesion-cliente")) {
   window.location.href = "/portal/panel";
 }
 </script>

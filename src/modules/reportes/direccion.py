@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from src.core.database import get_db
 from src.core.fechas import hoy_bolivia
-from src.modules.auth.presentation.dependencies import require_roles
+from src.modules.auth.infrastructure.presentation.dependencies import require_roles
 from src.modules.inventory.infrastructure.models_db import LoteDB
 from src.modules.kardex.infrastructure.models_db import CosechaDB, MovimientoDB
 from src.modules.reportes.excel import libro_excel, TIPO_EXCEL

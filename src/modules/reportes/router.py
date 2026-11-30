@@ -11,7 +11,7 @@ from src.core.database import get_db
 from src.core.fechas import hoy_bolivia
 from src.modules.auth.domain.models import rol_efectivo
 from src.modules.auth.infrastructure.repository_impl import UsuarioRepositoryImpl
-from src.modules.auth.presentation.dependencies import get_current_user, require_roles
+from src.modules.auth.infrastructure.presentation.dependencies import get_current_user, require_roles
 from src.modules.inventory.infrastructure.repository_impl import FincaRepositoryImpl, LoteRepositoryImpl, ParcelaRepositoryImpl
 from src.modules.inventory.infrastructure.models_db import ProductoDB
 from src.modules.kardex.infrastructure.repository_impl import CosechaRepositoryImpl, MovimientoRepositoryImpl

@@ -12,7 +12,7 @@ from src.modules.inventory.infrastructure.models_db import FincaDB
 from src.modules.auth.domain.models import rol_efectivo
 from src.modules.auth.infrastructure.models_db import UsuarioDB
 from src.modules.auth.infrastructure.repository_impl import UsuarioRepositoryImpl
-from src.modules.auth.presentation.dependencies import get_current_user, require_roles
+from src.modules.auth.infrastructure.presentation.dependencies import get_current_user, require_roles
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 gestiona_cuentas = require_roles("admin")
@@ -24,10 +24,6 @@ class EstadoCuenta(BaseModel):
 
 def get_auth_service(db: Session = Depends(get_db)) -> AuthService:
     return AuthService(UsuarioRepositoryImpl(db))
-
-
-def rol_gestionado(rol: str) -> str:
-    return "admin" if rol == "jefe" else "cliente"
 
 
 @router.post("/register", response_model=UsuarioOut)
@@ -85,7 +81,7 @@ def listar_usuarios(service: AuthService = Depends(get_auth_service), actor=Depe
     usuarios = []
     for usuario in service.list_all():
         usuario.rol = rol_efectivo(usuario.rol)
-        if usuario.rol == rol_gestionado(actor.rol):
+        if usuario.rol in ("cliente", "operador"):
             usuarios.append(usuario)
     return usuarios
 
@@ -103,7 +99,7 @@ def crear_usuario(data: UsuarioCreateAdmin, service: AuthService = Depends(get_a
 @router.patch("/usuarios/{usuario_id}/estado", response_model=UsuarioOut)
 def cambiar_estado(usuario_id: int, data: EstadoCuenta, db: Session = Depends(get_db), actor=Depends(gestiona_cuentas)):
     row = db.get(UsuarioDB, usuario_id)
-    if row is None or rol_efectivo(row.rol) != rol_gestionado(actor.rol):
+    if row is None or rol_efectivo(row.rol) not in ("cliente", "operador"):
         raise HTTPException(404, "Cuenta no encontrada.")
     row.activo = data.activo
     db.commit()

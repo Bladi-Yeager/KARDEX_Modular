@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b1024">
-<title>Mi Kardex · Portal del trabajador</title>
+<title>Mi Kardex · Portal del agricultor</title>
 <link rel="stylesheet" href="/portal/static/estilos.css?v=roles-20261125b">
 <script>
   /* Aplica el tema guardado antes de pintar, para que no parpadee. */
@@ -17,7 +17,7 @@
   })();
 </script>
   <link rel="stylesheet" href="/inicio/static/acopio.css?v=roles-20261125b">
-  <script defer src="/inicio/static/acopio.js?v=finca1"></script>
+  <script defer src="/inicio/static/acopio.js?v=kardex2020-4"></script>
 </head>
 <body class="panel-body">
 
@@ -97,6 +97,8 @@
     <button class="seccion" data-vista="lotes">Mis lotes</button>
   </nav>
 
+  <div id="ejemplos-entregas" class="oculto"></div>
+
   <!-- Barra de filtros -->
   <section class="filtros" id="filtros">
     <div class="campo">
@@ -137,6 +139,11 @@
     </div>
   </section>
 
+  <details id="resumen-mensual" class="tabla-caja oculto">
+    <summary>Resumen mensual de mis entregas</summary>
+    <div class="campo"><label for="mes-entregas">Mes de ingreso</label><input type="month" id="mes-entregas"></div>
+    <div class="tabla-scroll" id="tabla-mensual" aria-live="polite"></div>
+  </details>
   <p class="nota-pie">
     Esta pantalla es de <strong>solo lectura</strong>. Si algún dato no es correcto,
     comunícate con el encargado del acopio.
@@ -182,11 +189,12 @@ function esc(texto) {
 }
 
 /* ---------------------------------------------------------- sesión */
-function token() { return localStorage.getItem(TOKEN_KEY); }
+function token() { return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem("acopio-sesion-cliente"); }
 
 function salir() {
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
+  sessionStorage.removeItem("acopio-sesion-cliente");
   window.location.href = "/portal";
 }
 
@@ -268,14 +276,49 @@ function pintarTabla(titulo, columnas, filas) {
   document.getElementById("tabla").classList.toggle("oculto", filas.length === 0);
 }
 
+const resumenMensual = document.getElementById("resumen-mensual");
+const mesEntregas = document.getElementById("mes-entregas");
+mesEntregas.value = new Intl.DateTimeFormat("sv-SE", {timeZone:"America/La_Paz"}).format(new Date()).slice(0,7);
+let consultaMes = 0;
+async function cargarMes() {
+  const revision = ++consultaMes;
+  const destino = document.getElementById("tabla-mensual");
+  const mes = mesEntregas.value;
+  destino.textContent = "";
+  if (!resumenMensual.open || !mes) return;
+  destino.textContent = "Cargando…";
+  try {
+    const r = await api("/acopio/mis-entregas?mes=" + encodeURIComponent(mes));
+    if (revision !== consultaMes) return;
+    const monto = n => n == null ? "Por confirmar" : esc(fmtBs(n));
+    const peso = n => n == null ? "Sin dato" : esc(acopio.cantidad(n, "kg"));
+    const filas = r.entregas.map(e => [esc(fmtFecha(e.fecha)), esc(e.finca), esc(e.producto),
+      peso(e.kg_frescos), monto(e.importe), monto(e.pagos_registrados), monto(e.por_cobrar)]);
+    const encabezados = ["Fecha de ingreso", "N.º de finca", "Producto", "Kg frescos", "Importe", "Pagos registrados", "Por cobrar"];
+    const celdas = fila => fila.map(v => "<td>" + v + "</td>").join("");
+    destino.innerHTML = '<table class="tabla"><thead><tr>' + encabezados.map(t => '<th scope="col">' + t + '</th>').join("") +
+      '</tr></thead><tbody>' + filas.map(f => "<tr>" + celdas(f) + "</tr>").join("") +
+      '</tbody><tfoot><tr><th colspan="3" scope="row">Total del mes</th>' + celdas([peso(r.kg_frescos), monto(r.importe),
+      monto(r.pagos_registrados), monto(r.por_cobrar)]) + '</tr></tfoot></table>';
+  } catch (e) { if (revision === consultaMes) destino.textContent = e.message; }
+}
+resumenMensual.addEventListener("toggle", cargarMes);
+mesEntregas.addEventListener("change", cargarMes);
+
 function render() {
+  resumenMensual.classList.toggle("oculto", vistaActual !== "cosechas");
+  const ejemplos = document.getElementById("ejemplos-entregas");
+  ejemplos.classList.toggle("oculto", vistaActual !== "cosechas");
+  if (vistaActual === "cosechas" && !ejemplos.firstElementChild) {
+    ejemplos.append(acopio.ejemplosKardex("agricultor", api));
+  }
   const filtros = document.getElementById("filtros");
 
   if (vistaActual === "fincas") {
     filtros.classList.add("oculto");
     const filas = datos.fincas;
     pintarTabla("Mis fincas", [
-      { titulo: "N°", render: f => esc(f.numero) },
+      { titulo: "N.º de finca", render: f => esc(f.numero) },
       { titulo: "Nombre", render: f => esc(f.nombre || "—") },
       { titulo: "Ubicación", render: f => esc(f.ubicacion || "—") },
       { titulo: "Parcelas", render: f => esc(f.parcelas) },
@@ -299,7 +342,7 @@ function render() {
         if (f.rechazada === 0) return "Sin rechazo";
         return esc(f.motivo_rechazo?.trim() || "Sin dato");
       } },
-      { titulo: "Monto (Bs)", render: f => `<span class="num">${fmtNum(f.monto_bs, 2)}</span>` },
+      { titulo: "Monto registrado (Bs)", render: f => Number(f.monto_bs) > 0 ? `<span class="num">${fmtNum(f.monto_bs, 2)}</span>` : "Ver resumen mensual" },
       { titulo: "Comprobante", render: f => f.recibida == null ? "—" :
         `<button class="btn-suave" type="button" data-recibo="${f.id}">Ver comprobante</button>` }
     ], filas);
@@ -312,7 +355,7 @@ function render() {
       { titulo: "Fecha", render: f => fmtFecha(f.fecha) },
       { titulo: "Detalle", render: f => esc(f.detalle) },
       { titulo: "Producto", render: f => esc(f.producto) },
-      { titulo: "Lote", render: f => esc(f.lote || "—") },
+      { titulo: "N.º de lote", render: f => esc(f.lote || "—") },
       { titulo: "Entrada", render: f => `<span class="num entrada">${acopio.cantidad(f.cantidad_entrada, f.unidad)}</span>` },
       { titulo: "Salida", render: f => `<span class="num salida">${acopio.cantidad(f.cantidad_salida, f.unidad)}</span>` },
       { titulo: "Saldo", render: f => `<span class="num saldo">${acopio.cantidad(f.cantidad_saldo, f.unidad)}</span>` }
@@ -370,11 +413,21 @@ document.getElementById("producto-saldos-lista").addEventListener("click", (e) =
   document.getElementById("tabla-titulo").scrollIntoView({ block: "nearest" });
 });
 
-document.getElementById("tabla-cuerpo").addEventListener("click", (e) => {
+document.getElementById("tabla-cuerpo").addEventListener("click", async (e) => {
   const btn = e.target.closest("[data-recibo]");
   if (!btn) return;
   const registro = datos.cosechas.find(c => c.id === Number(btn.dataset.recibo));
-  if (registro?.recibida != null) acopio.comprobante(registro);
+  if (registro?.recibida == null) return;
+  if (Number(registro.monto_bs) > 0) { acopio.comprobante(registro); return; }
+  const mes = (registro.fecha_recepcion || registro.fecha).slice(0, 7);
+  btn.disabled = true;
+  try {
+    const liquidacion = await api("/acopio/mis-entregas?mes=" + encodeURIComponent(mes));
+    const entrega = liquidacion.entregas.find(e => e.id === registro.id);
+    acopio.comprobante({...registro, monto_bs: entrega?.importe ?? null});
+  } catch (error) {
+    if (error.message !== "Sesión vencida") acopio.comprobante({...registro, monto_bs: null});
+  } finally { btn.disabled = false; }
 });
 
 async function cargar() {

@@ -67,13 +67,12 @@ class AuthService:
 
     def crear_usuario(self, data, rol_actor: str) -> Usuario:
         rol = (data.rol or "cliente").strip().lower()
-        permitido = {"admin": "cliente"}.get(rol_actor)
-        if rol != permitido:
+        if rol_actor != "admin" or rol not in ("cliente", "operador"):
             raise RolInvalido(data.rol)
         return self._crear(data, rol)
 
     def provisionar(self, data, rol: str) -> Usuario:
-        if rol not in ("jefe", "soporte", "admin"):
+        if rol not in ("jefe", "soporte", "admin", "operador"):
             raise RolInvalido(rol)
         return self._crear(data, rol)
 

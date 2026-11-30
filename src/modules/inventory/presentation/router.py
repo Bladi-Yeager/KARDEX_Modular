@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from src.core.database import get_db
-from src.modules.auth.presentation.dependencies import require_roles, validar_productor
+from src.modules.auth.infrastructure.presentation.dependencies import require_roles, validar_productor
 from src.modules.inventory.application.dtos import (
     FincaAsignar,
     FincaCreate,
@@ -21,7 +21,7 @@ from src.modules.inventory.infrastructure.models_db import ProductoDB
 
 router = APIRouter(prefix="/inventario", tags=["inventario"])
 
-puede_leer = require_roles("admin")
+puede_leer = require_roles("admin", "operador")
 puede_escribir = require_roles("admin")
 
 
@@ -128,7 +128,7 @@ def listar_lotes(
 def crear_lote(
     data: LoteCreate,
     service: LoteService = Depends(get_lote_service),
-    _user=Depends(puede_escribir),
+    _user=Depends(require_roles("operador")),
 ):
     try:
         return service.create(data)

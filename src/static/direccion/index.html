@@ -102,7 +102,8 @@ article.daily {border-top-color:var(--copper)}
   <label id="rangeFrom" hidden>Desde<input type="date" id="from"></label><label id="rangeTo" hidden>Hasta<input type="date" id="to"></label>
   <button id="excel" disabled>Descargar Excel del período</button>
 </div>
-<div id="report"></div></section></main><script>
+<div id="ejemplos-kardex"></div>
+<div id="report"></div></section></main><script src="/inicio/static/acopio.js?v=ejemplos-dir-1"></script><script>
 const $=id=>document.getElementById(id),role='jefe';
 let token=sessionStorage.getItem('consulta_token'),revision=0;
 const fmt=n=>new Intl.NumberFormat('es-BO',{maximumFractionDigits:2}).format(Number(n) === 0 ? 0 : n);
@@ -110,7 +111,7 @@ const bs=n=>n==null?'Pendiente':'Bs '+fmt(n);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function table(cols,rows,empty){return rows.length?'<div class="scroll"><table><thead><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p>'+empty+'</p>'}
 function card(title,body){return '<section class="card"><h2>'+title+'</h2>'+body+'</section>'}
-function end(){sessionStorage.removeItem(filterKey);filters={};revision++;clearDetail();$('monthOutput').replaceChildren();sessionStorage.removeItem('consulta_token');token=null;$('panel').hidden=true;$('report').textContent='';$('login').hidden=false;}
+function end(){$('ejemplos-kardex').replaceChildren();sessionStorage.removeItem(filterKey);filters={};revision++;clearDetail();$('monthOutput').replaceChildren();sessionStorage.removeItem('consulta_token');token=null;$('panel').hidden=true;$('report').textContent='';$('login').hidden=false;}
 async function api(url,options={}){const r=await fetch(url,{...options,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})}});if(!r.ok){const e=await r.json().catch(()=>({}));if(r.status===401)end();throw Error(typeof e.detail==='string'?e.detail:'Consulta no disponible')}return r}
 const tile=(label,value,amount=null)=>'<div>'+label+'<strong class="'+(amount>0?'gain':amount<0?'loss':'')+'">'+value+'</strong></div>';
 function informeDemostracion() {
@@ -325,7 +326,15 @@ $('scope').onchange=()=>{filters.scope=$('scope').value;saveFilters();load()};
 $('from').onchange=$('to').onchange=()=>{
   filters.from=$('from').value;filters.to=$('to').value;saveFilters();load();
 };
-async function openPanel(){const u=await(await api('/auth/me')).json();if(u.rol!==role){end();throw Error('Esta cuenta no corresponde a este acceso.')} $('login').hidden=true;$('panel').hidden=false;await load()}
+async function openPanel() {
+  const u = await (await api('/auth/me')).json();
+  if (u.rol !== role) { end(); throw Error('Esta cuenta no corresponde a este acceso.'); }
+  const ejemplos = acopio.ejemplosKardex('direccion', async ruta => (await api(ruta)).json());
+  $('ejemplos-kardex').replaceChildren(ejemplos);
+  $('login').hidden = true;
+  $('panel').hidden = false;
+  await load();
+}
 $('login').onsubmit=async e=>{e.preventDefault();try{const data=Object.fromEntries(new FormData(e.target));const r=await(await api('/auth/login',{method:'POST',body:JSON.stringify(data)})).json();if(r.usuario.rol!==role)throw Error('Utiliza el acceso de tu rol desde el centro de accesos.');token=r.access_token;sessionStorage.setItem('consulta_token',token);e.target.reset();await openPanel()}catch(err){$('msg').textContent=err.message}};
 $('excel').onclick=async()=>{
   if(!displayed)return;

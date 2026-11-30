@@ -9,11 +9,9 @@ from sqlalchemy import inspect, text
 
 from src.core.database import engine
 
-CATALOGO_INICIAL = (
-    {"nombre": "Piña", "unidad": "unidad"},
-    {"nombre": "Banano", "unidad": "caja"},
-    {"nombre": "Pitahaya", "unidad": "kg"},
-)
+CULTIVOS_ACOPIO = ("Café", "Té", "Flor de Jamaica")
+
+CATALOGO_INICIAL = tuple({"nombre": n, "unidad": "kg"} for n in CULTIVOS_ACOPIO)
 
 
 def _migrar_acopio(conn):

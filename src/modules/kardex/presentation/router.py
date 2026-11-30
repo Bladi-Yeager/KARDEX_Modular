@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from src.core.database import get_db
-from src.modules.auth.presentation.dependencies import require_roles
+from src.modules.auth.infrastructure.presentation.dependencies import require_roles
 from src.modules.kardex.application.dtos import (
     AnulacionCreate, CosechaCreate, CosechaOut, MovimientoCreate, MovimientoOut, RecepcionCreate, RecepcionOut,
 )
@@ -10,8 +10,8 @@ from src.modules.kardex.application.services import CosechaService, MovimientoSe
 from src.modules.kardex.infrastructure.repository_impl import CosechaRepositoryImpl, MovimientoRepositoryImpl
 
 router = APIRouter(prefix="/kardex", tags=["kardex"])
-puede_leer = require_roles("admin")
-puede_escribir = require_roles("admin")
+puede_leer = require_roles("admin", "operador")
+puede_escribir = require_roles("operador")
 
 
 def get_cosecha_service(db: Session = Depends(get_db)) -> CosechaService:

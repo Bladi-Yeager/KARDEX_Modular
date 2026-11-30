@@ -44,5 +44,49 @@
     dialog.showModal();
   }
 
-  window.acopio = { etiqueta, cantidad, comprobante };
+  function ejemplosKardex(rol, api) {
+    const portal = rol === "agricultor";
+    const panel = document.createElement("details");
+    panel.className = {agricultor: "tabla-caja", direccion: "card"}[rol] || "panel";
+    const titulo = document.createElement("summary");
+    titulo.textContent = "Ver 4 ejemplos del Kardex 2020";
+    const contenido = document.createElement("div");
+    contenido.className = {agricultor: "tabla-scroll", direccion: "scroll"}[rol] || "table-wrap";
+    contenido.setAttribute("aria-live", "polite");
+    panel.append(titulo, contenido);
+    let cargando = false;
+    panel.addEventListener("toggle", async () => {
+      if (!panel.open || cargando || contenido.querySelector("table")) return;
+      cargando = true;
+      contenido.textContent = "Cargando ejemplos…";
+      try {
+        const filas = await api("/acopio/ejemplos/" + rol);
+        const tabla = document.createElement("table");
+        if (portal) tabla.className = "tabla";
+        tabla.createCaption().textContent = "Ejemplos históricos de las planillas de Excel";
+        const cabecera = tabla.createTHead().insertRow();
+        for (const columna of ["Fecha", "Registro", "Cantidad (kg)", "Referencia", "Origen en Excel"]) {
+          const th = document.createElement("th");
+          th.scope = "col";
+          th.textContent = columna;
+          cabecera.append(th);
+        }
+        const cuerpo = tabla.createTBody();
+        for (const dato of filas) {
+          const fila = cuerpo.insertRow();
+          const fecha = dato.fecha.split("-").reverse().join("/");
+          const origen = dato.libro + " · " + dato.hoja + " · fila " + dato.fila;
+          for (const valor of [fecha, dato.registro, numero.format(dato.cantidad_kg), dato.referencia || "—", origen]) {
+            fila.insertCell().textContent = valor;
+          }
+        }
+        contenido.replaceChildren(tabla);
+      } catch (error) {
+        contenido.textContent = error.message + " Cierra y vuelve a abrir para reintentar.";
+      } finally { cargando = false; }
+    });
+    return panel;
+  }
+
+  window.acopio = { etiqueta, cantidad, comprobante, ejemplosKardex };
 })();

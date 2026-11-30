@@ -8,7 +8,7 @@ from sqlalchemy import Boolean, Column, Date, ForeignKey, Integer, Numeric, Stri
 from sqlalchemy.orm import Session
 
 from src.core.database import Base, get_db
-from src.modules.auth.presentation.dependencies import require_roles
+from src.modules.auth.infrastructure.presentation.dependencies import require_roles
 from src.modules.inventory.infrastructure.models_db import FincaDB, LoteDB, ProductoDB
 from src.core.fechas import hoy_bolivia
 from src.modules.kardex.infrastructure.models_db import CosechaDB, MovimientoDB

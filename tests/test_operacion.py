@@ -40,7 +40,7 @@ class OperacionTest(unittest.IsolatedAsyncioTestCase):
         data_usuario = lambda nombre: {"username": nombre, "password": password, "nombre_completo": nombre}
         with SessionLocal() as db:
             auth = AuthService(UsuarioRepositoryImpl(db))
-            for nombre, rol in [("jefe-pruebas", "jefe"), ("soporte-pruebas", "soporte"), ("operador","admin")]:
+            for nombre, rol in [("jefe-pruebas", "jefe"), ("soporte-pruebas", "soporte"), ("administrador","admin"), ("planta-pruebas","operador")]:
                 auth.provisionar(ClienteRegister(**data_usuario(nombre)), rol)
 
         async def login(nombre):
@@ -60,8 +60,14 @@ class OperacionTest(unittest.IsolatedAsyncioTestCase):
 
         jefe = await login("jefe-pruebas")
         soporte = await login("soporte-pruebas")
+        ruta_ejemplos = "/acopio/ejemplos/direccion"
+        await leer(ruta_ejemplos, {}, 401)
+        await leer(ruta_ejemplos, soporte, 403)
+        await leer("/acopio/ejemplos/agricultor", jefe, 403)
+        self.assertEqual(len((await leer(ruta_ejemplos, jefe)).json()), 4)
         await enviar("/auth/usuarios", jefe, dict(data_usuario("otro-operador"), rol="admin"), 403)
-        admin = await login("operador")
+        admin = await login("administrador")
+        planta = await login("planta-pruebas")
         productor_a = await enviar("/auth/usuarios", admin, dict(data_usuario("productor-a"), rol="cliente"))
         productor_b = await enviar("/auth/register", {}, data_usuario("productor-b"), 200)
         self.assertFalse(productor_b["activo"])
@@ -97,13 +103,15 @@ class OperacionTest(unittest.IsolatedAsyncioTestCase):
             await enviar("/portal/api/admin/asignar-finca", admin, {"finca_id": finca["id"], "usuario_id": productor["id"]}, 200)
             fincas.append(finca["id"])
         cosechero = await enviar("/cosecheros", admin, {"nombre": "Cosechero de prueba"}, 200)
+        for nombre, unidad in (("Piña","unidad"),("Banano","caja"),("Pitahaya","kg")):
+            await enviar("/inventario/productos",admin,{"nombre":nombre,"unidad":unidad})
         catalogo = {(p["nombre"], p["unidad"]): p["id"] for p in (await leer("/inventario/productos", admin)).json()}
         pitahaya = catalogo["Pitahaya", "kg"]
         pina = catalogo["Piña", "unidad"]
         banano = catalogo["Banano", "caja"]
 
         async def preparar(finca, cantidad, producto=pitahaya, codigo=201):
-            return await enviar("/kardex/cosechas", admin, {
+            return await enviar("/kardex/cosechas", planta, {
                 "fecha": fecha.isoformat(), "finca_id": finca, "cosechero_id": cosechero["id"],
                 "producto_id": producto, "cantidad": cantidad,
             }, codigo)
@@ -113,22 +121,22 @@ class OperacionTest(unittest.IsolatedAsyncioTestCase):
         primera = await preparar(fincas[0], 100)
         segunda = await preparar(fincas[1], 25)
         for cosecha, codigo in ((primera, "PR-100"), (segunda, "PR-025")):
-            await enviar(f"/kardex/cosechas/{cosecha['id']}/recepcion", admin, {
+            await enviar(f"/kardex/cosechas/{cosecha['id']}/recepcion", planta, {
                 "codigo": codigo, "fecha": fecha.isoformat(), "monto_bs": 50 if codigo == "PR-025" else 0,
             })
-        await enviar(f"/kardex/cosechas/{segunda['id']}/recepcion", admin, {"codigo": "REP", "fecha": fecha.isoformat()}, 409)
+        await enviar(f"/kardex/cosechas/{segunda['id']}/recepcion", planta, {"codigo": "REP", "fecha": fecha.isoformat()}, 409)
         resumen_b = (await leer("/portal/api/resumen", pb)).json()
         self.assertEqual((resumen_b["entradas_kg"], resumen_b["saldo_kg"]), (25, 25))
         self.assertEqual((await leer("/kardex/movimientos", admin)).json()[-1]["saldo_kg"], 125)
         lote_b = (await leer("/portal/api/mis-lotes", pb)).json()[0]["id"]
         salida = {"fecha": fecha.isoformat(), "detalle": "Despacho de prueba", "lote_id": lote_b, "salida_kg": 10}
-        await enviar("/kardex/movimientos", admin, dict(salida, salida_kg=26), 409)
-        await enviar("/kardex/movimientos", admin, dict(salida, finca_id=fincas[0]), 422)
-        mov = await enviar("/kardex/movimientos", admin, dict(salida, saldo_kg=99999))
+        await enviar("/kardex/movimientos", planta, dict(salida, salida_kg=26), 409)
+        await enviar("/kardex/movimientos", planta, dict(salida, finca_id=fincas[0]), 422)
+        mov = await enviar("/kardex/movimientos", planta, dict(salida, saldo_kg=99999))
         self.assertEqual(mov["saldo_kg"], 115)
         self.assertEqual((await leer("/portal/api/resumen", pb)).json()["saldo_kg"], 15)
-        await enviar(f"/kardex/movimientos/{mov['id']}/anular", admin, {"motivo": "Se canceló el despacho"})
-        await enviar(f"/kardex/movimientos/{mov['id']}/anular", admin, {"motivo": "Operación repetida"}, 409)
+        await enviar(f"/kardex/movimientos/{mov['id']}/anular", planta, {"motivo": "Se canceló el despacho"})
+        await enviar(f"/kardex/movimientos/{mov['id']}/anular", planta, {"motivo": "Operación repetida"}, 409)
         self.assertEqual((await leer("/portal/api/resumen", pb)).json()["saldo_kg"], 25)
 
         xlsx = await leer("/reportes/excel/kardex?buscar=recepcion", pb)
@@ -143,7 +151,7 @@ class OperacionTest(unittest.IsolatedAsyncioTestCase):
 
         # Dos despachos simultáneos no pueden comprometer la misma existencia.
         concurrentes = await asyncio.gather(*(
-            self.api.post("/kardex/movimientos", headers=admin, json=dict(salida, salida_kg=16))
+            self.api.post("/kardex/movimientos", headers=planta, json=dict(salida, salida_kg=16))
             for _ in range(2)
         ))
         self.assertEqual(sorted(r.status_code for r in concurrentes), [201, 409])
@@ -192,26 +200,26 @@ class OperacionTest(unittest.IsolatedAsyncioTestCase):
             c = await preparar(fincas[0], total, producto)
             recepcion = {"codigo": codigo, "fecha": fecha.isoformat(), "recibida": total}
             if producto == pina:
-                await enviar(f"/kardex/cosechas/{c['id']}/recepcion", admin, dict(recepcion, rechazada=8), 422)
+                await enviar(f"/kardex/cosechas/{c['id']}/recepcion", planta, dict(recepcion, rechazada=8), 422)
                 recepcion.update(rechazada=8, motivo_rechazo="Daño en la entrega",
                                  cantidad_secundaria=110.5, unidad_secundaria="kg", monto_bs=184)
-            r = await enviar(f"/kardex/cosechas/{c['id']}/recepcion", admin, recepcion)
+            r = await enviar(f"/kardex/cosechas/{c['id']}/recepcion", planta, recepcion)
             lotes[producto] = r["lote_id"]
             self.assertEqual(r["aceptada"], 92 if producto == pina else 20)
 
-        await enviar("/kardex/movimientos", admin, {
+        await enviar("/kardex/movimientos", planta, {
             "fecha": fecha.isoformat(), "detalle": "Peso inválido como cajas", "lote_id": lotes[banano], "salida_kg": 1,
         }, 422)
         for producto, cantidad, tipo in ((pina, 3, "merma"), (banano, 8, "movimiento")):
-            await enviar("/kardex/movimientos", admin, {
+            await enviar("/kardex/movimientos", planta, {
                 "fecha": fecha.isoformat(), "detalle": "Salida de prueba", "lote_id": lotes[producto],
                 "cantidad_salida": cantidad, "tipo": tipo, "observacion": "Daño en almacén" if tipo == "merma" else None,
             })
-        await enviar("/kardex/movimientos", admin, {
+        await enviar("/kardex/movimientos", planta, {
             "fecha": fecha.isoformat(), "detalle": "Despacho mayor al lote", "lote_id": lotes[banano], "cantidad_salida": 13,
         }, 409)
         rechazo = await preparar(fincas[1], 5, banano)
-        total = await enviar(f"/kardex/cosechas/{rechazo['id']}/recepcion", admin, {
+        total = await enviar(f"/kardex/cosechas/{rechazo['id']}/recepcion", planta, {
             "fecha": fecha.isoformat(), "codigo": "BAN-RECH", "recibida": 5,
             "rechazada": 5, "motivo_rechazo": "Rechazo total de prueba",
         })
@@ -256,9 +264,9 @@ class OperacionTest(unittest.IsolatedAsyncioTestCase):
         await enviar("/bitacora", admin, dict(base, tipo="Incidencia", detalle="Lluvia intensa"))
         for dias, cantidad, area in ((0, 90, 1), (8, 100, 2)):
             dia = str(fecha - timedelta(days=dias))
-            c = await enviar("/kardex/cosechas", admin, {"fecha": dia, "finca_id": fincas[0],
+            c = await enviar("/kardex/cosechas", planta, {"fecha": dia, "finca_id": fincas[0],
                 "parcela_id": parcela["id"], "cosechero_id": cosechero["id"], "producto_id": pina, "cantidad": cantidad})
-            await enviar(f"/kardex/cosechas/{c['id']}/recepcion", admin, {"fecha": dia, "codigo": f"CAMPO-{dias}"})
+            await enviar(f"/kardex/cosechas/{c['id']}/recepcion", planta, {"fecha": dia, "codigo": f"CAMPO-{dias}"})
             anotacion = dict(base, tipo="Cosecha", fecha=dia, cosecha_id=c["id"], area_ha=area)
             await enviar("/bitacora", admin, dict(anotacion, area_ha=3), 422)
             await enviar("/bitacora", admin, anotacion)
@@ -269,6 +277,100 @@ class OperacionTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(j["actividades"]), 3)
         await leer("/reportes/excel/bitacora", admin)
 
+
+
+    async def test_z_acopio_tres_roles(self):
+        from src.modules.inventory.infrastructure.models_db import FincaDB
+        from src.modules.kardex.infrastructure.models_db import CosechaDB, SecadoDB
+        from src.modules.supliers.infrastructure.models_db import CosecheroDB
+        password = "solo-para-base-de-prueba"
+        def persona(nombre):
+            return dict(username=nombre,password=password,nombre_completo=nombre)
+        async def pedir(metodo,ruta,actor=None,data=None,status=200):
+            r=await self.api.request(metodo,ruta,headers=actor or {},json=data)
+            self.assertEqual(r.status_code,status,(ruta,r.text))
+            return r.json()
+        async def login(nombre):
+            r=await pedir("POST","/auth/login",data={"username":nombre,"password":password})
+            return {"Authorization":"Bearer "+r["access_token"]}
+        with SessionLocal() as db:
+            AuthService(UsuarioRepositoryImpl(db)).provisionar(ClienteRegister(**persona("admin-control")), "admin")
+        admin=await login("admin-control")
+        await pedir("POST","/auth/usuarios",admin,dict(**persona("operador-control"),rol="operador"),201)
+        op=await login("operador-control")
+        usuarios=[]
+        for n in (71,72):
+            nombre=f"persona-control-{n}"
+            u=await pedir("POST","/auth/register",data=persona(nombre))
+            f=await pedir("POST","/inventario/fincas",admin,{"numero":n})
+            await pedir("POST",f"/auth/solicitudes/{u['id']}/aprobar",op,{"finca_id":f["id"]},403)
+            await pedir("POST",f"/auth/solicitudes/{u['id']}/aprobar",admin,{"finca_id":f["id"]})
+            usuarios.append((u["id"],f["id"],await login(nombre)))
+        a,fa,cliente=usuarios[0]
+        b,fb,otro=usuarios[1]
+        producto=next(p for p in await pedir("GET","/inventario/productos",op) if p["nombre"]=="Té")
+        fecha=str(hoy_bolivia()); consulta="/acopio/mis-entregas?mes="+fecha[:7]
+        entrada=dict(fecha=fecha,producto_id=producto["id"],finca_id=fa,agricultor_id=a,
+                     codigo="CONTROL-TE-1",recibida=30,monto_bs=90)
+        for actor in (admin,cliente):
+            await pedir("POST","/acopio/recepciones",actor,entrada,403)
+            await pedir("POST","/kardex/cosechas",actor,{"fecha":fecha,"cosechero_id":1,"finca_id":fa,
+                        "producto_id":producto["id"],"cantidad":30},403)
+        await pedir("POST","/acopio/recepciones",op,dict(entrada,agricultor_id=b),409)
+        first=await pedir("POST","/acopio/recepciones",op,entrada,201)
+        await pedir("POST","/acopio/recepciones",op,entrada,409)
+        second=await pedir("POST","/acopio/recepciones",op,dict(entrada,codigo="CONTROL-TE-2",recibida=20,monto_bs=60),201)
+        self.assertEqual((await pedir("GET",consulta,otro))["entregas"],[])
+        actual=await pedir("GET",consulta,cliente)
+        self.assertEqual((actual["kg_frescos"],actual["importe"],actual["por_cobrar"]),(50,150,None))
+        secar=f"/acopio/lotes/{first['lote_id']}/secados"
+        tanda=dict(fecha=fecha,referencia="T1",kg_frescos=20,kg_secos=5,proceso="Secado de prueba")
+        for actor in (cliente,admin):
+            await pedir("GET","/acopio/planta",actor,status=403)
+            await pedir("POST",secar,actor,tanda,403)
+        await pedir("POST",secar,op,dict(tanda,kg_secos=21),422)
+        await pedir("POST",secar,op,tanda,201)
+        await pedir("POST",secar,op,tanda,409)
+        await pedir("POST",secar,op,dict(tanda,referencia="T2"),409)
+        self.assertEqual((await pedir("GET","/acopio/planta",op))["secados"][0]["kg_secos"],5)
+        self.assertEqual((await pedir("GET",consulta,cliente))["kg_frescos"],50)
+        liquidacion=f"/acopio/entregas/{first['cosecha_id']}"
+        pago=dict(fecha=fecha,referencia="P1",monto_bs=30)
+        await pedir("POST",liquidacion+"/pagos",op,pago,403)
+        await pedir("POST",liquidacion+"/pagos",admin,pago,201)
+        await pedir("POST",liquidacion+"/pagos",admin,pago,409)
+        await pedir("POST",liquidacion+"/pagos",admin,dict(pago,referencia="P2",monto_bs=70),409)
+        for r in (first,second):
+            await pedir("POST",f"/acopio/entregas/{r['cosecha_id']}/conciliar",admin)
+        totales=await pedir("GET",consulta,cliente)
+        self.assertEqual((totales["pagos_registrados"],totales["por_cobrar"]),(30,120))
+        for rol, actor in (("administrador", admin), ("operador", op), ("agricultor", cliente)):
+            ruta = "/acopio/ejemplos/" + rol
+            await pedir("GET", ruta, status=401)
+            muestras = await pedir("GET", ruta, actor)
+            self.assertEqual([(m["hoja"], m["fila"], m["cantidad_kg"]) for m in muestras], [
+                ("Planilla cosecha F1", 9, 215.9), ("TVH-20", 9, 20.18),
+                ("TVH-20", 10, 19.04), ("RecepHibisco", 8, 12.9)])
+        await pedir("GET", "/acopio/ejemplos/operador", cliente, status=403)
+        self.assertEqual(await pedir("GET", consulta, cliente), totales)
+        with SessionLocal.begin() as db:
+            c=CosecheroDB(nombre="Nombre histórico")
+            db.add(c);db.flush()
+            historica=CosechaDB(fecha=hoy_bolivia(),finca_id=fb,cosechero_id=c.id,kg=3,monto_bs=0,borrador=False)
+            db.add(historica);db.flush();hist_id=historica.id
+            self.assertEqual(db.query(SecadoDB).filter_by(lote_id=first["lote_id"]).count(),1)
+        self.assertEqual((await pedir("GET",consulta,otro))["entregas"],[])
+        await pedir("POST",f"/acopio/historicas/{hist_id}/titular",admin,{"agricultor_id":b})
+        historico=(await pedir("GET",consulta,otro))["entregas"][0]
+        self.assertIsNone(historico["importe"]);self.assertIsNone(historico["kg_frescos"])
+        await pedir("POST",f"/acopio/entregas/{hist_id}/importe",admin,{"importe_bs":8,"referencia":"Respaldo 1"})
+        await pedir("PUT",f"/inventario/fincas/{fa}/asignar",admin,{"usuario_id":b})
+        for ruta in ("/portal/api/mis-cosechas","/portal/api/mis-lotes","/portal/api/mi-kardex"):
+            own=await pedir("GET",ruta,otro)
+            self.assertFalse(any(r.get("codigo_lote","") in ("CONTROL-TE-1","CONTROL-TE-2") for r in own))
+            self.assertEqual(len(own),1 if ruta.endswith("mis-cosechas") else 0)
+        self.assertEqual(len((await pedir("GET",consulta,otro))["entregas"]),1)
+        self.assertEqual((await pedir("GET",consulta,cliente))["entregas"],[])
 
 
 if __name__ == "__main__":

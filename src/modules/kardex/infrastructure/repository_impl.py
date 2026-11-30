@@ -9,7 +9,7 @@ from src.modules.inventory.infrastructure.models_db import FincaDB, LoteDB, Parc
 from src.modules.kardex.domain.exceptions import OperacionKardexError
 from src.modules.kardex.domain.models import Cosecha, Movimiento
 from src.modules.kardex.domain.saldos import acumular_por_producto, cantidades, datos_producto, validar_cantidad
-from src.modules.kardex.infrastructure.models_db import ControlKardexDB, CosechaDB, MovimientoDB
+from src.modules.kardex.infrastructure.models_db import EntregaTitularDB, SecadoDB, ControlKardexDB, CosechaDB, MovimientoDB
 from src.modules.supliers.infrastructure.models_db import CosecheroDB
 
 
@@ -78,6 +78,8 @@ class CosechaRepositoryImpl:
         cosechero = self.db.get(CosecheroDB, data.cosechero_id)
         if finca is None or not finca.activo or cosechero is None or not cosechero.activo:
             raise OperacionKardexError("Selecciona una finca y un cosechero activos.")
+        if cosechero.usuario_id and finca.usuario_id and cosechero.usuario_id != finca.usuario_id:
+            raise OperacionKardexError("La ficha de agricultor está vinculada a otra cuenta.")
         if data.parcela_id is not None:
             parcela = self.db.get(ParcelaDB, data.parcela_id)
             if parcela is None or not parcela.activo or parcela.finca_id != finca.id:
@@ -253,6 +255,11 @@ class MovimientoRepositoryImpl:
             self.db.flush()
         except IntegrityError as error:
             raise OperacionKardexError("El código de lote ya existe o la cosecha ya fue recibida.", 409) from error
+        finca = self.db.get(FincaDB, cosecha.finca_id, with_for_update=True)
+        if finca and finca.usuario_id:
+            self.db.add(EntregaTitularDB(cosecha_id=cosecha.id, usuario_id=finca.usuario_id,
+                importe_conocido=not aceptada or data.monto_bs is not None or cosecha.monto_bs > 0,
+                pagos_verificados=False, registrado_por=usuario_id))
         cosecha.borrador = False
         cosecha.cantidad = aceptada
         cosecha.kg = aceptada if producto.unidad == "kg" else 0
@@ -281,7 +288,10 @@ class MovimientoRepositoryImpl:
         fila = self._consulta().filter(MovimientoDB.id == movimiento_id).with_for_update().one_or_none()
         if fila is None:
             raise OperacionKardexError("El movimiento indicado no existe.", 404)
-        original, finca, _, producto = fila
+        original, finca, cosecha_id, producto = fila
+        if original.tipo == "secado" or (original.tipo == "recepcion" and cosecha_id and
+                (self.db.get(EntregaTitularDB, cosecha_id) or self.db.query(SecadoDB.id).filter_by(lote_id=original.lote_id).first())):
+            raise OperacionKardexError("Esta operación tiene un registro de trazabilidad vinculado.", 409)
         ya_anulado = self.db.query(MovimientoDB.id).filter_by(anula_movimiento_id=movimiento_id).with_for_update().first()
         if original.anula_movimiento_id is not None or ya_anulado:
             raise OperacionKardexError("El movimiento ya está anulado o es una anulación.", 409)

@@ -7,14 +7,13 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from src.core.database import Base, engine
-from src.core.demo_data import seed_demo_data
-from src.core.config import settings
+from src.modules.kardex.acopio import router as acopio_router
 from src.core.migrate import run_migrations
 from src.modules.auth.infrastructure import models_db as auth_models
 from src.modules.supliers.infrastructure import models_db as supliers_models
 from src.modules.inventory.infrastructure import models_db as inventory_models
 from src.modules.kardex.infrastructure import models_db as kardex_models
-from src.modules.auth.presentation.router import router as auth_router
+from src.modules.auth.infrastructure.presentation.router import router as auth_router
 from src.modules.supliers.presentation.router import router as supliers_router
 from src.modules.inventory.presentation.router import router as inventory_router
 from src.modules.kardex.presentation.router import router as kardex_router
@@ -25,7 +24,7 @@ from src.modules.reportes.finanzas import router as finanzas_router
 
 app = FastAPI(
     title="Kardex Agricola API",
-    version="3.5.0",
+    version="3.6.0",
     description=(
         "Sistema Kardex Agricola (monolito modular - DDD). "
         "Incluye el portal de solo lectura para el productor."
@@ -36,9 +35,7 @@ app = FastAPI(
 Base.metadata.create_all(bind=engine)
 run_migrations()
 
-# Datos de ejemplo (solo la primera vez, si la base esta vacia).
-if settings.DEMO_DATA:
-    seed_demo_data()
+app.include_router(acopio_router)
 
 
 @app.exception_handler(OperacionKardexError)
@@ -83,6 +80,7 @@ def portal_panel():
     return FileResponse(STATIC_DIR / "portal" / "panel.html")
 
 
+@app.get("/operador", include_in_schema=False)
 @app.get("/admin", include_in_schema=False)
 def admin_panel():
     """Panel completo de administracion, encargados y trabajadores."""

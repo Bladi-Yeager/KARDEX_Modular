@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from src.core.database import get_db
-from src.modules.auth.presentation.dependencies import require_roles
+from src.modules.auth.infrastructure.presentation.dependencies import require_roles
 from src.modules.supliers.application.dtos import CosecheroCreate, CosecheroOut
 from src.modules.supliers.application.services import CosecheroService
 from src.modules.supliers.infrastructure.repository_impl import CosecheroRepositoryImpl
@@ -9,7 +9,7 @@ from src.modules.supliers.domain.exceptions import CosecheroNoEncontrado
 
 router = APIRouter(prefix="/cosecheros", tags=["cosecheros"])
 
-puede_leer = require_roles("admin")
+puede_leer = require_roles("admin", "operador")
 puede_escribir = require_roles("admin")
 
 

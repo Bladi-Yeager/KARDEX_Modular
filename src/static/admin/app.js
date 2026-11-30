@@ -1,8 +1,12 @@
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
-const TOKEN_KEY = "kardex_admin_token";
+const paginaPlanta = location.pathname.replace(/\/$/, "") === "/operador";
+const TOKEN_KEY = paginaPlanta ? "kardex_operador_token" : "kardex_admin_token";
+const sesionPrevia = "acopio-sesion-" + (paginaPlanta ? "operador" : "admin");
+const planta = () => session?.rol === "operador";
+const operaciones = () => import("/inicio/static/planta.js?v=restaurado-1");
 const THEME_KEY = "kardex_admin_theme";
-const ROLE_LABEL = { admin: "Administrador operativo", jefe: "Jefe de empresa", soporte: "Soporte técnico" };
+const ROLE_LABEL = { admin: "Administrador", operador: "Operador de planta", cliente: "Agricultor", jefe: "Jefe de empresa", soporte: "Soporte técnico" };
 const PAGES = {
   dashboard: ["M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z", "Resumen"],
   harvests: ["M4 20 18 6 M8 16C3 12 5 6 10 4c0 4 2 6 0 9 M11 13c-1-5 3-9 9-10 0 6-2 12-9 10", "Cosechas"],
@@ -16,12 +20,16 @@ const PAGES = {
   clients: ["M3 8h18v12H3z M8 8V5h8v3 M7 13h4 M7 16h8", "Afiliaciones"],
   users: ["M3 4h18v16H3z M7 9a2 2 0 1 0 4 0 2 2 0 1 0-4 0 M6 16q3-4 6 0 M15 9h3 M15 13h3", "Cuentas"]
 };
+PAGES.recepcion = [PAGES.harvests[0], "Recepción de materia prima"];
+PAGES.secado = [PAGES.lots[0], "Secado por lote"];
+PAGES.pagos = [PAGES.finance[0], "Importes y pagos"];
 const NAV = {
+  operador: [["Planta", ["recepcion", "secado"]], ["Kardex", ["harvests", "movements"]]],
   admin: [
     ["Principal", ["dashboard"]],
     ["Operaciones de campo", ["harvests", "journal", "farms"]],
     ["Inventario y ventas", ["lots", "movements", "products", "finance"]],
-    ["Administración", ["workers", "clients", "users"]]
+    ["Administración", ["workers", "clients", "users", "pagos"]]
   ],
 };
 
@@ -91,6 +99,7 @@ function logout() {
   scopeProduct = null;
   detailProduct = null;
   localStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(sesionPrevia);
   localStorage.removeItem("kardex_admin_user");
   showLogin();
 }
@@ -146,7 +155,7 @@ const dataPath = {
 function dependencies(page) {
   switch (page) {
     case "dashboard": return session.rol === "soporte" ? ["diagnostico"] : ["fincas"];
-    case "harvests": return admin() ? ["fincas", "parcelas", "cosecheros", "cosechas", "lotes", "productos"] : ["fincas", "cosechas", "lotes", "productos"];
+    case "harvests": return planta() ? ["fincas", "parcelas", "cosecheros", "cosechas", "lotes", "productos"] : ["fincas", "cosechas", "lotes", "productos"];
     case "lots": return ["fincas", "lotes", "productos"];
     case "movements": return ["fincas", "lotes", "movimientos", "productos"];
     case "products": return ["productos"];
@@ -183,7 +192,7 @@ function renderMenu(groups) {
 
 async function navigate(page) {
   if (!session) return;
-  if (!NAV[session.rol].some(([, pages]) => pages.includes(page))) page = "dashboard";
+  if (!NAV[session.rol].some(([, pages]) => pages.includes(page))) page = NAV[session.rol][0][1][0];
   currentPage = page;
   actualizarAviso();
   const id = ++requestId;
@@ -214,10 +223,20 @@ async function navigate(page) {
       if (id !== requestId) return;
       filtros = { ...filtros, fecha_desde: cache.resumen.desde, fecha_hasta: cache.resumen.hasta };
     }
-    $("#page-content").innerHTML = views[page]();
+    if (["recepcion", "secado", "pagos"].includes(page)) {
+      const modulo = await operaciones();
+      const contenido = await modulo.vista(page, api);
+      if (id !== requestId) return;
+      $("#page-content").innerHTML = head(PAGES[page][1], "") + contenido;
+    } else {
+      $("#page-content").innerHTML = views[page]();
+    }
+    if ((admin() && page === "harvests") || (planta() && page === "recepcion")) {
+      $("#page-content").append(acopio.ejemplosKardex(planta() ? "operador" : "administrador", api));
+    }
     if (page === "journal") bindJournal($("#journal-form"));
-    if (page === "harvests" && admin()) bindHarvest($("#harvest-form"));
-    if (page === "movements" && admin()) bindMovement($("#movement-form"));
+    if (page === "harvests" && planta()) bindHarvest($("#harvest-form"));
+    if (page === "movements" && planta()) bindMovement($("#movement-form"));
   } catch (error) {
     if (id !== requestId) return;
     $("#page-content").innerHTML = `<div class="panel"><p role="alert">${safe(error.message)}</p><button class="btn btn-soft" type="button" data-page="${page}">Reintentar</button></div>`;
@@ -237,6 +256,7 @@ function table(headers, rows) {
 }
 
 function excel(tabla) {
+  if (planta()) return "";
   return `<button class="btn btn-excel" type="button" data-export="${tabla}">↓ Descargar Excel</button>`;
 }
 
@@ -364,13 +384,13 @@ function harvests() {
     const estado = c.borrador ? pill("Pendiente de recepción", "orange") :
       c.lote_id ? pill("Lote " + safe(loteCodigo(c.lote_id))) : pill("Histórico", "gray");
     const ticket = c.recibida == null ? "—" : button("Comprobante", `data-receipt="${c.id}"`);
-    const acciones = admin() && c.borrador ? `<div class="table-actions">${button("Recibir", `data-receive="${c.id}"`, "primary")}${button("Editar", `data-edit-harvest="${c.id}"`)}${button("Eliminar", `data-delete-harvest="${c.id}"`, "danger")}</div>` : ticket;
+    const acciones = planta() && c.borrador ? `<div class="table-actions">${button("Recibir", `data-receive="${c.id}"`, "primary")}${button("Editar", `data-edit-harvest="${c.id}"`)}${button("Eliminar", `data-delete-harvest="${c.id}"`, "danger")}</div>` : ticket;
     return ["#" + c.id, safe(c.fecha_recepcion || c.fecha), safe(fincaNombre(c.finca_id)), safe(c.producto),
       acopio.cantidad(c.cantidad, c.unidad), acopio.cantidad(c.rechazada, c.unidad), "Bs " + fmt(c.monto_bs, 2), estado, acciones];
   });
   const headers = ["Cosecha", "Fecha", "Finca", "Producto", "Cantidad registrada", "Rechazada", "Monto registrado", "Recepción", "Acciones"];
-  return head("Cosechas y recepciones", "Registra el origen del producto y confirma cuánto ingresa al acopio.", excel("cosechas")) +
-    (admin() ? panel("Nueva cosecha", form("harvest-form", cosechaFields(), "Guardar borrador", 'data-submit="harvest"')) : "") +
+  return head("Cosechas y recepciones", "Consulta el origen del producto y la cantidad que ingresó al acopio.", excel("cosechas")) +
+    (planta() ? panel("Nueva cosecha", form("harvest-form", cosechaFields(), "Guardar borrador", 'data-submit="harvest"')) : "") +
     bannerPeriodo() + panel("Registro de cosechas", table(headers, rows), filtroProducto(cache.cosechas));
 }
 
@@ -428,7 +448,7 @@ function movements() {
     const base = [safe(m.fecha), safe(m.producto), detalle, safe(fincaNombre(m.finca_id)), safe(loteCodigo(m.lote_id)),
       acopio.cantidad(m.cantidad_entrada, m.unidad), acopio.cantidad(m.cantidad_salida, m.unidad),
       '<b>' + acopio.cantidad(m.cantidad_saldo, m.unidad) + '</b>', safe(m.doc || "—")];
-    return admin() ? [...base, !m.anula_movimiento_id && !anulados.has(m.id) && m.finca_id ?
+    return planta() ? [...base, !m.anula_movimiento_id && !anulados.has(m.id) && m.finca_id ?
       button("Anular", `data-reverse="${m.id}"`, "danger") : "—"] : base;
   });
   const fields = [
@@ -441,12 +461,12 @@ function movements() {
     field("Observación o motivo de merma", input("observacion", 'maxlength="200"')),
     field("Finca para lote sin origen", selector("finca_id", fincaItems(true), "Usar la finca del lote"))
   ];
-  const headers = ["Fecha", "Producto", "Movimiento", "Finca", "Lote", "Entrada", "Salida", "Saldo", "Documento"];
-  if (admin()) headers.push("Acción");
+  const headers = ["Fecha", "Producto", "Detalle", "Finca", "N.º de lote", "Entrada", "Salida", "Saldo", "Documento"];
+  if (planta()) headers.push("Acción");
   const descripcion = scopeLot ? `Saldo e historial del lote ${safe(loteCodigo(scopeLot))}.` :
     scopeTables && filtros.finca_id ? "Saldo por producto dentro de la finca seleccionada." : "Cada saldo se calcula para su producto y unidad.";
   return head("Kardex", descripcion, excel("kardex")) +
-    (admin() ? panel("Registrar un movimiento", form("movement-form", fields, "Guardar movimiento", 'data-submit="movement"')) : "") +
+    (planta() ? panel("Registrar un movimiento", form("movement-form", fields, "Guardar movimiento", 'data-submit="movement"')) : "") +
     (scopeLot ? button("Volver al listado de lotes", 'data-page="lots"') : "") +
     bannerPeriodo() + panel("Historial de movimientos", table(headers, rows), filtroProducto(cache.movimientos));
 }
@@ -548,19 +568,20 @@ function clients() {
 }
 
 function users() {
-  const rol = admin() ? "Productor" : "Administrador operativo";
+  const rol = "Agricultor";
   const rows = cache.cuentas.map((u) => [
-    safe(u.nombre_completo), safe(u.username), pill(u.activo ? "Activa" : "Inactiva", u.activo ? "" : "gray"),
+    safe(u.nombre_completo), safe(u.username), safe(ROLE_LABEL[u.rol] || u.rol), pill(u.activo ? "Activa" : "Inactiva", u.activo ? "" : "gray"),
     button(u.activo ? "Desactivar" : "Activar", `data-user-id="${u.id}" data-next-state="${!u.activo}"`, u.activo ? "danger" : "soft")
   ]);
   const fields = [
-    field("Nombre completo", input("nombre_completo", 'required maxlength="100"')),
+    field("Perfil", selector("rol", [["cliente", rol], ["operador", "Operador de planta"]], "Elige el perfil", "cliente", true)),
+    field("Nombres y apellidos", input("nombre_completo", 'required maxlength="100"')),
     field("Usuario", input("username", 'required minlength="3" maxlength="50" autocomplete="off"')),
     field("Contraseña inicial", input("password", 'type="password" required minlength="12" maxlength="72" autocomplete="new-password"'))
   ];
-  return head("Cuentas", `Administra los accesos del perfil ${rol.toLowerCase()}.`, excel("cuentas")) +
-    panel("Nueva cuenta · " + rol, form("user-form", fields, "Crear cuenta", 'data-submit="user"')) +
-    panel("Cuentas registradas", table(["Nombre", "Usuario", "Estado", "Acción"], rows));
+  return head("Cuentas", "Administra las cuentas de agricultores y operadores.", excel("cuentas")) +
+    panel("Nueva cuenta", form("user-form", fields, "Crear cuenta", 'data-submit="user"')) +
+    panel("Cuentas registradas", table(["Nombres y apellidos", "Usuario", "Perfil", "Estado", "Acción"], rows));
 }
 
 function journal() {
@@ -704,6 +725,21 @@ async function submit(event) {
     await navigate("dashboard");
     return;
   }
+  if (form.dataset.accion) {
+    event.preventDefault();
+    const boton = form.querySelector("button[type=submit]");
+    if (boton.disabled) return;
+    boton.disabled = true;
+    const pagina = currentPage;
+    try {
+      const modulo = await operaciones();
+      await modulo.guardar(form, api);
+      toast("Registro guardado.");
+      if (pagina === currentPage) await navigate(pagina);
+    } catch (error) { toast(error.message, true); }
+    finally { boton.disabled = false; }
+    return;
+  }
   if (!form.dataset.submit) return;
   event.preventDefault();
   const action = form.dataset.submit;
@@ -712,7 +748,6 @@ async function submit(event) {
     editWorker: `/cosecheros/${id}`, reverse: `/kardex/movimientos/${id}/anular`,
     reverseFinance: `/finanzas/${id}/anular` };
   const data = payload(form);
-  if (action === "user") data.rol = admin() ? "cliente" : "admin";
   if (action === "movement") {
     data.cantidad_entrada = data.accion === "entrada" ? data.cantidad : 0;
     data.cantidad_salida = data.accion === "entrada" ? 0 : data.cantidad;
@@ -835,12 +870,17 @@ $("#login-form").addEventListener("submit", async (event) => {
   submitButton.disabled = true;
   try {
     const data = await api("/auth/login", { method: "POST", body: JSON.stringify(payload(form)) });
-    if (data.usuario.rol !== "admin") {
-      toast("Este acceso requiere una cuenta de administrador.", true);
+    if (!["admin", "operador"].includes(data.usuario.rol) || (paginaPlanta && data.usuario.rol !== "operador")) {
+      toast("Elige el acceso que corresponde a tu cuenta.", true);
       return;
     }
     session = data.usuario;
     token = data.access_token;
+    if (session.rol === "operador" && !paginaPlanta) {
+      localStorage.setItem("kardex_operador_token", token);
+      location.replace("/operador");
+      return;
+    }
     localStorage.setItem(TOKEN_KEY, token);
     form.reset();
     showApp();
@@ -849,13 +889,18 @@ $("#login-form").addEventListener("submit", async (event) => {
 });
 
 (async function init() {
+  if (paginaPlanta) {
+    $(".auth-card h2").textContent = "Operador de planta";
+    $(".auth-card .muted").textContent = "Registra la recepción de materia prima y el secado de cada lote.";
+    document.title = "Operador de planta · Kardex Agrícola";
+  }
   const theme = localStorage.getItem(THEME_KEY);
   applyTheme(theme === "dark" || theme === "light" ? theme : "light");
-  token = localStorage.getItem(TOKEN_KEY);
+  token = localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(sesionPrevia);
   if (!token) return;
   try {
     session = await api("/auth/me");
-    if (session.rol === "admin") showApp();
+    if (session.rol === (paginaPlanta ? "operador" : "admin")) showApp();
     else logout();
   } catch { logout(); }
 })();

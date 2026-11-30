@@ -4,8 +4,8 @@ from sqlalchemy.orm import Session
 
 from src.core.database import get_db
 from src.modules.auth.infrastructure.repository_impl import UsuarioRepositoryImpl
-from src.modules.auth.presentation.dependencies import validar_productor
-from src.modules.auth.presentation.dependencies import get_current_user, require_roles
+from src.modules.auth.infrastructure.presentation.dependencies import validar_productor
+from src.modules.auth.infrastructure.presentation.dependencies import get_current_user, require_roles
 from src.modules.inventory.application.dtos import FincaAsignar, FincaOut
 from src.modules.inventory.application.services import FincaService
 from src.modules.inventory.domain.exceptions import FincaNoEncontrada

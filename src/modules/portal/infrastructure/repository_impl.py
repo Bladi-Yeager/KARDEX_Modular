@@ -22,6 +22,9 @@ from src.modules.portal.domain.models import (
 from src.modules.supliers.infrastructure.models_db import CosecheroDB
 
 
+from src.modules.kardex.infrastructure.models_db import EntregaTitularDB
+
+
 class PortalRepositoryImpl:
     def __init__(self, db: Session):
         self.db = db
@@ -87,7 +90,9 @@ class PortalRepositoryImpl:
             .outerjoin(CosecheroDB, CosechaDB.cosechero_id == CosecheroDB.id)
             .outerjoin(ProductoDB, CosechaDB.producto_id == ProductoDB.id)
             .outerjoin(LoteDB, LoteDB.cosecha_id == CosechaDB.id)
-            .filter(CosechaDB.finca_id.in_(fincas), CosechaDB.borrador.is_(False))
+            .outerjoin(EntregaTitularDB, EntregaTitularDB.cosecha_id == CosechaDB.id)
+            .filter(CosechaDB.finca_id.in_(fincas), CosechaDB.borrador.is_(False),
+                    func.coalesce(EntregaTitularDB.usuario_id, CosecheroDB.usuario_id) == usuario_id)
             .order_by(CosechaDB.fecha.desc(), CosechaDB.id.desc())
             .all()
         )
@@ -124,7 +129,10 @@ class PortalRepositoryImpl:
             .outerjoin(LoteDB, MovimientoDB.lote_id == LoteDB.id)
             .join(FincaDB, finca_visible == FincaDB.id)
             .outerjoin(ProductoDB, LoteDB.producto_id == ProductoDB.id)
-            .filter(FincaDB.usuario_id == usuario_id)
+            .join(CosechaDB, CosechaDB.id == LoteDB.cosecha_id)
+            .join(CosecheroDB, CosecheroDB.id == CosechaDB.cosechero_id)
+            .outerjoin(EntregaTitularDB, EntregaTitularDB.cosecha_id == CosechaDB.id)
+            .filter(FincaDB.usuario_id == usuario_id, func.coalesce(MovimientoDB.tipo, "") != "secado", func.coalesce(EntregaTitularDB.usuario_id, CosecheroDB.usuario_id) == usuario_id)
             .order_by(MovimientoDB.fecha.asc(), MovimientoDB.id.asc())
             .all()
         )
@@ -157,7 +165,10 @@ class PortalRepositoryImpl:
             self.db.query(LoteDB, FincaDB, ProductoDB)
             .outerjoin(FincaDB, LoteDB.finca_id == FincaDB.id)
             .outerjoin(ProductoDB, LoteDB.producto_id == ProductoDB.id)
-            .filter(LoteDB.finca_id.in_(fincas))
+            .join(CosechaDB, CosechaDB.id == LoteDB.cosecha_id)
+            .join(CosecheroDB, CosecheroDB.id == CosechaDB.cosechero_id)
+            .outerjoin(EntregaTitularDB, EntregaTitularDB.cosecha_id == CosechaDB.id)
+            .filter(LoteDB.finca_id.in_(fincas), func.coalesce(EntregaTitularDB.usuario_id, CosecheroDB.usuario_id) == usuario_id)
             .order_by(LoteDB.fecha_ingreso.desc())
             .all()
         )
